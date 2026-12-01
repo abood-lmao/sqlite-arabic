@@ -31,8 +31,8 @@ typedef struct ArabicOptions {
   int hamza;           /* 1: ؤ -> و and ئ -> ي */
   int persian;         /* 1: fold Persian/Urdu lookalikes */
   int digits;          /* 1: Arabic-Indic digits -> ASCII */
-  int latin;           /* 1: Unicode simple lowercase for Latin */
-  int latin_diacritics;/* 1: also strip Latin accents */
+  int case_fold;       /* 1: Unicode simple lowercase, every cased script */
+  int latin_diacritics;/* 1: strip accents from Latin letters */
   int presentation;    /* 1: expand Arabic presentation forms */
   int stem;            /* ARABIC_STEM_NONE or ARABIC_STEM_LIGHT */
 } ArabicOptions;

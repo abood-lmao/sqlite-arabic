@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Generate src/arabic_tables.h from UnicodeData.txt.
 
-The tables are the Arabic presentation-form decompositions and the Latin
-case/diacritic folds. Everything else in the normalizer (tashkeel ranges,
-alef folding, Light10) is written out in the C sources so it can be read
-without regenerating it.
+The tables are the Arabic presentation-form decompositions, the case and
+Latin diacritic folds, and the letter/number/mark ranges used for every
+script other than Arabic. Everything Arabic-specific in the normalizer
+(tashkeel ranges, alef folding, Light10) is written out in the C sources so
+it can be read without regenerating it.
 
 UnicodeData.txt is not committed. By default this reads tools/cache/UnicodeData.txt
 and, if that file is missing, downloads Unicode 18.0.0.
@@ -75,13 +76,36 @@ PRES_BLOCKS = [
     (0xFE70, 0xFEFE),  # FEFF is BOM / ZWNBSP, not a presentation form
 ]
 
+# Classified by hand in src/arabic_norm.c. The generated word ranges and
+# case folds skip these blocks so the two sources cannot disagree.
+ARABIC_BLOCKS = [
+    (0x0600, 0x06FF),
+    (0x0750, 0x077F),
+    (0x0870, 0x08FF),
+    (0xFB50, 0xFDFF),
+    (0xFE70, 0xFEFF),
+    (0x10EC0, 0x10EFF),
+]
+
+# Same values as ARABIC_CLASS_BASE and ARABIC_CLASS_MARK in arabic_internal.h.
+CLASS_BASE = 1
+CLASS_MARK = 2
+
 
 def in_ranges(cp: int, ranges) -> bool:
     return any(a <= cp <= b for a, b in ranges)
 
 
-def load_records(path: pathlib.Path) -> dict[int, dict]:
+def load_records(path: pathlib.Path) -> tuple[dict[int, dict], list[tuple[int, int, str]]]:
+    """Return per-code-point records and the First/Last ranges.
+
+    Large blocks such as CJK ideographs and Hangul syllables are stored as
+    two lines, "<..., First>" and "<..., Last>". Those come back as
+    (first, last, category) so they do not expand into a million dicts.
+    """
     records = {}
+    spans = []
+    first = None
     for line in path.read_text(encoding="utf-8").splitlines():
         if not line or line.startswith("#"):
             continue
@@ -89,13 +113,52 @@ def load_records(path: pathlib.Path) -> dict[int, dict]:
         if len(parts) < 15:
             continue
         cp = int(parts[0], 16)
+        name = parts[1]
+        if name.endswith(", First>"):
+            first = (cp, parts[2])
+            continue
+        if name.endswith(", Last>"):
+            if first is None or first[1] != parts[2]:
+                raise SystemExit(f"unpaired range end at U+{cp:04X}")
+            spans.append((first[0], cp, parts[2]))
+            first = None
+            continue
         records[cp] = {
-            "name": parts[1],
+            "name": name,
             "cat": parts[2],
             "decomp": parts[5],
             "lower": parts[13],
         }
-    return records
+    return records, spans
+
+
+def word_class(cat: str) -> int:
+    if cat[0] in "LN" or cat == "Co":
+        return CLASS_BASE
+    if cat[0] == "M":
+        return CLASS_MARK
+    return 0
+
+
+def word_ranges(records: dict[int, dict], spans) -> list[tuple[int, int, int]]:
+    """Merged [lo, hi] runs of letters, numbers, private use, and marks."""
+    points = []
+    for cp, rec in records.items():
+        cls = word_class(rec["cat"])
+        if cls and not in_ranges(cp, ARABIC_BLOCKS):
+            points.append((cp, cp, cls))
+    for lo, hi, cat in spans:
+        cls = word_class(cat)
+        if cls and not in_ranges(lo, ARABIC_BLOCKS):
+            points.append((lo, hi, cls))
+    points.sort()
+    merged: list[list[int]] = []
+    for lo, hi, cls in points:
+        if merged and merged[-1][2] == cls and merged[-1][1] + 1 == lo:
+            merged[-1][1] = hi
+        else:
+            merged.append([lo, hi, cls])
+    return [tuple(m) for m in merged]
 
 
 def decomp_cps(field: str, compatibility: bool) -> list[int]:
@@ -168,7 +231,7 @@ def is_token_cp(cp: int, records: dict[int, dict]) -> bool:
     return False
 
 
-def generate(records: dict[int, dict]) -> str:
+def generate(records: dict[int, dict], spans) -> str:
     pres_rows = []
     for cp, rec in sorted(records.items()):
         if not in_ranges(cp, PRES_BLOCKS):
@@ -198,28 +261,62 @@ def generate(records: dict[int, dict]) -> str:
         if got is None or got[1] != want:
             raise SystemExit(f"U+{cp:04X} decomposed to {got}, want {want}")
 
-    latin_rows = []
+    # Latin letters get a lowercase form and an unaccented base. Other cased
+    # scripts (Greek, Cyrillic, Armenian, ...) only get the lowercase form,
+    # because removing a mark there can turn one letter into another
+    # (Russian й is not и). ASCII is folded in C and left out.
+    fold_rows = []
     for cp, rec in sorted(records.items()):
-        if not in_ranges(cp, LATIN_BLOCKS):
-            continue
-        if not rec["cat"].startswith("L"):
+        if cp < 0x80 or in_ranges(cp, ARABIC_BLOCKS):
             continue
         lower = simple_lower(cp, records)
-        base = latin_base(cp, records)
-        latin_rows.append((cp, lower, base))
+        if in_ranges(cp, LATIN_BLOCKS) and rec["cat"].startswith("L"):
+            base = latin_base(cp, records)
+        else:
+            base = lower
+        if lower != cp or base != cp:
+            fold_rows.append((cp, lower, base))
 
-    latin_by = {cp: (lower, base) for cp, lower, base in latin_rows}
-    latin_expect = {
+    fold_by = {cp: (lower, base) for cp, lower, base in fold_rows}
+    fold_expect = {
         0x00C9: (0x00E9, 0x0065),  # É
         0x00E9: (0x00E9, 0x0065),  # é
         0x00D1: (0x00F1, 0x006E),  # Ñ
         0x00E7: (0x00E7, 0x0063),  # ç
+        0x0391: (0x03B1, 0x03B1),  # Greek capital alpha
+        0x0419: (0x0439, 0x0439),  # Cyrillic capital short i keeps its breve
     }
-    for cp, want in latin_expect.items():
-        if latin_by.get(cp) != want:
-            raise SystemExit(f"Latin U+{cp:04X} -> {latin_by.get(cp)}, want {want}")
+    for cp, want in fold_expect.items():
+        if fold_by.get(cp) != want:
+            raise SystemExit(f"fold U+{cp:04X} -> {fold_by.get(cp)}, want {want}")
+
+    words = word_ranges(records, spans)
+
+    def word_lookup(cp: int) -> int:
+        for lo, hi, cls in words:
+            if lo <= cp <= hi:
+                return cls
+        return 0
+
+    word_expect = {
+        0x0416: CLASS_BASE,  # Cyrillic Zhe
+        0x05D0: CLASS_BASE,  # Hebrew alef
+        0x4E2D: CLASS_BASE,  # CJK ideograph inside a First/Last range
+        0xAC00: CLASS_BASE,  # Hangul syllable inside a First/Last range
+        0x0301: CLASS_MARK,  # combining acute
+        0x0915: CLASS_BASE,  # Devanagari ka
+        0x093F: CLASS_MARK,  # Devanagari vowel sign i
+        0x0020: 0,
+        0x2014: 0,
+        0x0627: 0,  # Arabic is classified in C, not here
+    }
+    for cp, want in word_expect.items():
+        if word_lookup(cp) != want:
+            raise SystemExit(f"word class U+{cp:04X} -> {word_lookup(cp)}, want {want}")
 
     max_out = max(len(exp) for _, _, exp in pres_rows)
+    if any(c > 0xFFFF for _, _, exp in pres_rows for c in exp):
+        raise SystemExit("a presentation form expands outside the BMP; widen out[]")
     lines = []
     a = lines.append
     a("/* Generated by tools/gen_tables.py. Do not edit.")
@@ -237,7 +334,7 @@ def generate(records: dict[int, dict]) -> str:
     a("  uint32_t cp;")
     a("  uint8_t n;")
     a("  uint8_t token; /* 1 if the expansion contains a letter or digit */")
-    a("  uint32_t out[ARABIC_PRES_MAX];")
+    a("  uint16_t out[ARABIC_PRES_MAX];")
     a("} ArabicPres;")
     a("")
     a("static const ArabicPres arabic_pres[] = {")
@@ -249,21 +346,35 @@ def generate(records: dict[int, dict]) -> str:
     a("};")
     a(f"#define ARABIC_PRES_COUNT {len(pres_rows)}")
     a("")
-    a("typedef struct ArabicLatin {")
+    a("typedef struct ArabicFold {")
     a("  uint32_t cp;")
     a("  uint32_t lower; /* simple lowercase, accent kept */")
-    a("  uint32_t base;  /* lowercase letter with canonical marks removed */")
-    a("} ArabicLatin;")
+    a("  uint32_t base;  /* Latin: lowercase with canonical marks removed; else lower */")
+    a("} ArabicFold;")
     a("")
-    a("static const ArabicLatin arabic_latin[] = {")
-    for cp, lower, base in latin_rows:
+    a("static const ArabicFold arabic_fold[] = {")
+    for cp, lower, base in fold_rows:
         a(f"  {{0x{cp:04X}, 0x{lower:04X}, 0x{base:04X}}},")
     a("};")
-    a(f"#define ARABIC_LATIN_COUNT {len(latin_rows)}")
+    a(f"#define ARABIC_FOLD_COUNT {len(fold_rows)}")
+    a("")
+    a("/* Letters, numbers and private use (cls 1) and marks (cls 2) outside the")
+    a("   Arabic blocks. Anything not listed, and not Arabic, is a separator. */")
+    a("typedef struct ArabicRange {")
+    a("  uint32_t lo;")
+    a("  uint32_t hi;")
+    a("  uint8_t cls;")
+    a("} ArabicRange;")
+    a("")
+    a("static const ArabicRange arabic_word[] = {")
+    for lo, hi, cls in words:
+        a(f"  {{0x{lo:04X}, 0x{hi:04X}, {cls}}},")
+    a("};")
+    a(f"#define ARABIC_WORD_COUNT {len(words)}")
     a("")
     a("#endif")
     a("")
-    return "\n".join(lines), pres_rows, latin_rows
+    return "\n".join(lines), pres_rows, fold_rows, words
 
 
 def audit(records: dict[int, dict]) -> None:
@@ -308,11 +419,12 @@ def main() -> None:
         args.unicode.parent.mkdir(parents=True, exist_ok=True)
         print(f"downloading {UNICODE_URL}", file=sys.stderr)
         urllib.request.urlretrieve(UNICODE_URL, args.unicode)
-    records = load_records(args.unicode)
-    text, pres_rows, latin_rows = generate(records)
+    records, spans = load_records(args.unicode)
+    text, pres_rows, fold_rows, words = generate(records, spans)
     audit(records)
     print(
-        f"presentation forms: {len(pres_rows)}, latin letters: {len(latin_rows)}",
+        f"presentation forms: {len(pres_rows)}, case folds: {len(fold_rows)}, "
+        f"word ranges: {len(words)}",
         file=sys.stderr,
     )
     if args.check:

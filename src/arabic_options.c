@@ -18,8 +18,10 @@ void arabic_options_default(ArabicOptions *opt) {
   opt->hamza = 0;
   opt->persian = 1;
   opt->digits = 1;
-  opt->latin = 1;
-  opt->latin_diacritics = 0;
+  opt->case_fold = 1;
+  /* Same as unicode61's remove_diacritics default, so Latin text does not
+     lose matches when a table switches tokenizers. */
+  opt->latin_diacritics = 1;
   opt->presentation = 1;
   opt->stem = ARABIC_STEM_NONE;
 }
@@ -86,7 +88,7 @@ static int apply_pair(ArabicOptions *opt, const char *key, int nKey,
   else if (eq_tok(key, nKey, "hamza")) opt->hamza = bit;
   else if (eq_tok(key, nKey, "persian")) opt->persian = bit;
   else if (eq_tok(key, nKey, "digits")) opt->digits = bit;
-  else if (eq_tok(key, nKey, "latin")) opt->latin = bit;
+  else if (eq_tok(key, nKey, "case")) opt->case_fold = bit;
   else if (eq_tok(key, nKey, "latin_diacritics")) opt->latin_diacritics = bit;
   else if (eq_tok(key, nKey, "presentation")) opt->presentation = bit;
   else {

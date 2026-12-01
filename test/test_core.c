@@ -196,9 +196,14 @@ static void test_norm_and_stem(void) {
   expect_norm("digits ext", 0, "\u06F1\u06F2\u06F3", "123");
   expect_norm("digits off", "digits 0", "\u0661", "\u0661");
   expect_norm("latin", 0, "Hello", "hello");
-  expect_norm("latin accent", 0, "Caf\u00E9", "caf\u00E9");
-  expect_norm("latin accent upper", 0, "CAF\u00C9", "caf\u00E9");
-  expect_norm("latin diacritics", "latin_diacritics 1", "CAF\u00C9", "cafe");
+  expect_norm("case off", "case 0", "Hello", "Hello");
+  expect_norm("latin accent default", 0, "CAF\u00C9", "cafe");
+  expect_norm("latin accent kept", "latin_diacritics 0", "Caf\u00E9", "caf\u00E9");
+  expect_norm("latin accent upper", "latin_diacritics 0", "CAF\u00C9", "caf\u00E9");
+  expect_norm("combining acute", 0, "Cafe\u0301", "cafe");
+  expect_norm("combining acute kept", "latin_diacritics 0", "Cafe\u0301", "cafe\u0301");
+  expect_norm("greek", 0, "\u0391\u0398\u0397\u039D\u0391", "\u03B1\u03B8\u03B7\u03BD\u03B1");
+  expect_norm("cyrillic short i", 0, "\u0419", "\u0439");
   expect_norm("tatweel", 0, "\u0643\u062A\u0640\u0640\u0627\u0628", "\u0643\u062A\u0627\u0628");
   expect_norm("tatweel off", "tatweel 0", "\u0643\u062A\u0640\u0627\u0628",
               "\u0643\u062A\u0640\u0627\u0628");
@@ -244,6 +249,12 @@ static void test_norm_and_stem(void) {
                 ARABIC_TOKENIZE_PREFIX, "\u0627\u0644\u0645\u062F\u0631\u0633\u0647");
   expect_tokens("overstem", "stem light", "\u0648\u0627\u0644\u062F\u064A\u0646", 0, "\u062F\u064A\u0646");
   expect_tokens("ala", "stem light", "\u0639\u0644\u0649", 0, "\u0639\u0644");
+  expect_tokens("other scripts", 0,
+                "\u041C\u043E\u0441\u043A\u0432\u0430 \u05E9\u05DC\u05D5\u05DD \u4E2D\u6587 "
+                "\u0939\u093F\u0928\u094D\u0926\u0940",
+                0,
+                "\u043C\u043E\u0441\u043A\u0432\u0430|\u05E9\u05DC\u05D5\u05DD|\u4E2D\u6587|"
+                "\u0939\u093F\u0928\u094D\u0926\u0940");
   expect_tokens("zwj one token", 0, "\u0643\u200D\u062A\u0627\u0628", 0, "\u0643\u062A\u0627\u0628");
   expect_tokens("only marks", 0, "\u064E\u0650\u0640", 0, "");
   expect_tokens("invalid splits", 0, "\u0643\u062A\xFF\u0627\u0628", 0,

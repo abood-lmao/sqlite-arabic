@@ -20,17 +20,29 @@ static const ArabicPres *pres_find(uint32_t cp) {
   return 0;
 }
 
-static const ArabicLatin *latin_find(uint32_t cp) {
+static const ArabicFold *fold_find(uint32_t cp) {
   int lo = 0;
-  int hi = ARABIC_LATIN_COUNT - 1;
+  int hi = ARABIC_FOLD_COUNT - 1;
   while (lo <= hi) {
     int mid = lo + ((hi - lo) / 2);
-    uint32_t v = arabic_latin[mid].cp;
-    if (v == cp) return &arabic_latin[mid];
+    uint32_t v = arabic_fold[mid].cp;
+    if (v == cp) return &arabic_fold[mid];
     if (v < cp) lo = mid + 1;
     else hi = mid - 1;
   }
   return 0;
+}
+
+static int word_class(uint32_t cp) {
+  int lo = 0;
+  int hi = ARABIC_WORD_COUNT - 1;
+  while (lo <= hi) {
+    int mid = lo + ((hi - lo) / 2);
+    if (cp < arabic_word[mid].lo) hi = mid - 1;
+    else if (cp > arabic_word[mid].hi) lo = mid + 1;
+    else return arabic_word[mid].cls;
+  }
+  return ARABIC_CLASS_SEP;
 }
 
 static int in_range(uint32_t cp, uint32_t a, uint32_t b) {
@@ -115,21 +127,20 @@ static int arabic_is_digit(uint32_t cp) {
   return 0;
 }
 
-static int arabic_is_latin_letter(uint32_t cp) {
-  if ((cp >= 'A' && cp <= 'Z') || (cp >= 'a' && cp <= 'z')) return 1;
-  return latin_find(cp) != 0;
-}
-
 int arabic_class(uint32_t cp) {
   const ArabicPres *p;
+  if (cp < 0x80) {
+    if ((cp >= 'A' && cp <= 'Z') || (cp >= 'a' && cp <= 'z') || arabic_is_digit(cp))
+      return ARABIC_CLASS_BASE;
+    return ARABIC_CLASS_SEP;
+  }
   if (arabic_is_ignore(cp)) return ARABIC_CLASS_IGNORE;
   if (arabic_is_tatweel(cp)) return ARABIC_CLASS_TATWEEL;
   if (arabic_is_arabic_mark(cp) || arabic_is_latin_mark(cp)) return ARABIC_CLASS_MARK;
-  if (arabic_is_digit(cp)) return ARABIC_CLASS_BASE;
-  if (arabic_is_latin_letter(cp) || arabic_is_arabic_letter(cp)) return ARABIC_CLASS_BASE;
+  if (arabic_is_digit(cp) || arabic_is_arabic_letter(cp)) return ARABIC_CLASS_BASE;
   p = pres_find(cp);
   if (p) return p->token ? ARABIC_CLASS_BASE : ARABIC_CLASS_MARK;
-  return ARABIC_CLASS_SEP;
+  return word_class(cp);
 }
 
 static uint32_t fold_persian(uint32_t cp) {
@@ -175,12 +186,15 @@ static uint32_t fold_cp(const ArabicOptions *opt, uint32_t cp) {
     if (cp == 0x0624) cp = 0x0648;
     if (cp == 0x0626) cp = 0x064A;
   }
-  if (opt->latin || opt->latin_diacritics) {
-    if (cp >= 'A' && cp <= 'Z') {
-      cp = (uint32_t)(cp - 'A' + 'a');
-    } else {
-      const ArabicLatin *L = latin_find(cp);
-      if (L) cp = opt->latin_diacritics ? L->base : (opt->latin ? L->lower : cp);
+  if (cp >= 'A' && cp <= 'Z') {
+    if (opt->case_fold) cp = (uint32_t)(cp - 'A' + 'a');
+  } else if (cp >= 0x80 && (opt->case_fold || opt->latin_diacritics)) {
+    /* base is stored lowercase, so stripping a Latin accent also lowercases
+       that letter even when case is 0. */
+    const ArabicFold *f = fold_find(cp);
+    if (f) {
+      if (opt->latin_diacritics && f->base != f->lower) cp = f->base;
+      else if (opt->case_fold) cp = f->lower;
     }
   }
   return cp;
