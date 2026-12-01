@@ -1,0 +1,151 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  unix:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            lib: build/arabic.so
+          - os: macos-latest
+            lib: build/arabic.dylib
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test
+        run: |
+          make
+          make test
+      - name: Shell quick start and static example
+        run: |
+          make shell static-example
+          ./build/sqlite3 :memory: ".read examples/quickstart.sql"
+      - name: CMake
+        run: |
+          cmake -S . -B build/cmake
+          cmake --build build/cmake
+          ctest --test-dir build/cmake --output-on-failure
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arabic-${{ runner.os }}
+          path: ${{ matrix.lib }}
+
+  windows:
+    name: windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Build and test with zig cc
+        shell: pwsh
+        run: |
+          python -m pip install ziglang
+          ./build.ps1 -Test -Fuzz
+      - name: CMake with MSVC
+        shell: pwsh
+        run: |
+          cmake -S . -B build/cmake
+          cmake --build build/cmake --config Release
+          ctest --test-dir build/cmake -C Release --output-on-failure
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arabic-Windows
+          path: build/arabic.dll
+
+  sanitizers:
+    name: asan, ubsan, fuzz
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: AddressSanitizer and UBSan
+        run: |
+          make test CC=clang CFLAGS="-std=c99 -O1 -g -fPIC -Wall -Wextra -Werror -Wno-unused-function -fsanitize=address,undefined -fno-sanitize-recover=all"
+      - name: libFuzzer
+        run: |
+          mkdir -p build
+          clang -std=c99 -O1 -g -fsanitize=fuzzer,address,undefined \
+            -Isrc -isystem include -DLIBFUZZER \
+            -o build/fuzz \
+            test/fuzz.c test/check.c \
+            src/arabic_utf8.c src/arabic_buf.c src/arabic_options.c \
+            src/arabic_norm.c src/arabic_stem.c src/arabic_token.c
+          ./build/fuzz -max_total_time=60 -rss_limit_mb=2048
+
+  python:
+    name: python (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        if: runner.os != 'macOS'
+        with:
+          python-version: "3.13"
+      - name: Linux
+        if: runner.os == 'Linux'
+        run: |
+          make
+          python -m pip install pytest
+          PYTHONPATH=python/src python -m pytest python/tests
+          PYTHONPATH=python/src python examples/quickstart.py
+      - name: Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          python -m pip install ziglang pytest
+          ./build.ps1
+          $env:PYTHONPATH = "python/src"
+          python -m pytest python/tests
+          python examples/quickstart.py
+      # Homebrew's Python is built with extension loading enabled in sqlite3.
+      - name: macOS
+        if: runner.os == 'macOS'
+        run: |
+          make
+          brew list python@3 >/dev/null 2>&1 || brew install python@3
+          "$(brew --prefix)/bin/python3" -m venv .venv
+          .venv/bin/python -m pip install pytest
+          PYTHONPATH=python/src .venv/bin/python -m pytest python/tests
+          PYTHONPATH=python/src .venv/bin/python examples/quickstart.py
+
+  go:
+    name: go
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+          cache-dependency-path: go/go.sum
+      - name: Test
+        run: |
+          make
+          cd go
+          go vet -tags sqlite_fts5 ./...
+          go test -tags sqlite_fts5 ./...
+          CGO_ENABLED=0 go test ./...
+
+  tables:
+    name: unicode tables
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Regenerate and diff
+        run: python tools/gen_tables.py --check
