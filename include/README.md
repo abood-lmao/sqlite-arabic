@@ -7,6 +7,7 @@ SQLite 3.54.1 amalgamation, unmodified.
 
 The extension is compiled against these headers and does not link `sqlite3.c`.
 At load time it uses the `sqlite3_api_routines` table of whichever SQLite
-library loads it. The tokenizer is registered with the legacy `fts5_tokenizer`
-entry points, which are still present in 3.54 and in the SQLite 3.49 that
-ships with Python 3.13 on Windows.
+library loads it. `fts5_tokenizer_v2` was added in SQLite 3.47. The tokenizer
+is registered with the legacy `fts5_tokenizer` entry points, which 3.47 and
+3.54 still accept and which older libraries only have. Ubuntu 24.04 ships
+3.45. Python 3.13 on Windows ships 3.49.

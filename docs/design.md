@@ -120,10 +120,11 @@ stored document with those offsets. If the offsets pointed into a temporary
 normalized buffer, the highlight would be the wrong bytes, or it would read
 off the end of the document.
 
-SQLite 3.54 adds `fts5_tokenizer_v2`, which passes a locale. This extension
-registers the older `fts5_tokenizer` through `xCreateTokenizer`. That entry
-point is still supported, and it is the one present in SQLite 3.49, which is
-what Python 3.13 on Windows loads. The tokenizer does not change its behavior
+SQLite 3.47 added `fts5_tokenizer_v2`, which also passes a locale. This
+extension registers the original `fts5_tokenizer` through `xCreateTokenizer`.
+Newer versions of FTS5 still accept it, and older ones accept only it, so one
+binary loads in the SQLite 3.49 that Python 3.13 on Windows bundles, in the
+3.45 on Ubuntu 24.04, and in 3.54. The tokenizer does not change its behavior
 by locale. The orthographic folds are properties of the script, not of a
 region setting.
 
@@ -175,9 +176,10 @@ tatweel, Arabic and Latin combining marks, digits and Arabic letters, the
 presentation-form table, and finally the generated ranges for other scripts.
 
 Ignored characters do not end a span and do not appear in the token. The set
-is ZWJ (U+200D), ZWNJ (U+200C), the bidi embedding and isolate controls, the
-word joiner, and U+FEFF. A ZWJ between two letters stays inside the span, so
-the offsets cover it and the token text does not contain it. A ZWJ after the
+is ZWJ (U+200D), ZWNJ (U+200C), the Arabic letter mark (U+061C), LRM, RLM,
+the bidi embedding, override, and isolate controls, the word joiner, and
+U+FEFF. A ZWJ between two letters stays inside the span, so the offsets
+cover it and the token text does not contain it. A ZWJ after the
 last letter is not included in the offset: the span end is the end of the
 last letter, digit, mark, or tatweel. Highlight then does not swallow a
 format character that was only trailing.
@@ -280,8 +282,9 @@ in Unicode code points.
    ة، ي. Delete each one that sits at the end if at least two characters would
    remain. The list is not restarted, so a longer suffix is not considered
    again after a shorter one has been removed. More than one suffix can go.
-   This is the behavior described for the UMass light10 stemmer: a later
-   suffix, lower in the list, may still match the shortened word.
+   The 2002 paper says to go through the list once, removing any suffix found
+   at the end of the word. «سياراتها» loses ها and then ات, and the stem is
+   «سيار».
 
 Both ة and ه are in the list, and both يه and ية, so the stemmer still strips
 the feminine ending when `teh` is off. With the default folds, ة has already
@@ -306,7 +309,7 @@ Examples, with the default folds applied first:
 | كتب | كتب | nothing to strip |
 | كاتب | كاتب | not conflated with كتاب |
 | ولد | ولد | waw kept |
-| والدين | دين | waw and the article; this is also «and the religion» |
+| والدين | دين | و then ال. This spelling is «and the religion», not «الوالدين» ("the parents") |
 | على | عل | ى became ي, and ي is a suffix |
 | عربي | عرب | the final yeh is stripped |
 | الله | له | the article matches, and ه cannot be stripped without leaving one character |
