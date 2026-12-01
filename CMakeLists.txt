@@ -5,6 +5,12 @@ set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
 
+# The tests spell Arabic with \u escapes in narrow strings; MSVC encodes
+# those in the execution character set unless told to use UTF-8.
+if(MSVC)
+  add_compile_options(/utf-8)
+endif()
+
 add_library(arabic SHARED
   src/arabic_utf8.c
   src/arabic_buf.c
