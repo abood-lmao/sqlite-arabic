@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sqlite-arabic"
+version = "0.1.0"
+description = "Load the sqlite-arabic FTS5 extension into Python's sqlite3."
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Abdelrahman Almasri" }]
+keywords = ["sqlite", "fts5", "arabic"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Programming Language :: C",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+
+[project.urls]
+Homepage = "https://github.com/abood-lmao/sqlite-arabic"
+Repository = "https://github.com/abood-lmao/sqlite-arabic"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+sqlite_arabic = ["*.dll", "*.so", "*.dylib"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+# Run from the repository root: cibuildwheel python
+# before-all runs in the repository root, builds the extension, and copies it
+# into src/sqlite_arabic so package-data picks it up.
+[tool.cibuildwheel]
+before-all = "make && python3 tools/stage_python_ext.py"
+test-requires = ["pytest"]
+test-command = "pytest {package}/tests"
+build = "cp39-* cp310-* cp311-* cp312-* cp313-*"
+skip = "pp* *-musllinux* *-win32"
+
+[tool.cibuildwheel.windows]
+before-all = "python -m pip install ziglang && powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1 && python tools/stage_python_ext.py"
