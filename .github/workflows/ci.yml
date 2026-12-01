@@ -111,13 +111,14 @@ jobs:
           $env:PYTHONPATH = "python/src"
           python -m pytest python/tests
           python examples/quickstart.py
-      # Homebrew's Python is built with extension loading enabled in sqlite3.
+      # python.org's Python on the macOS runner is often built without
+      # extension loading. Homebrew's python@3.13 includes it.
       - name: macOS
         if: runner.os == 'macOS'
         run: |
           make
-          brew list python@3 >/dev/null 2>&1 || brew install python@3
-          "$(brew --prefix)/bin/python3" -m venv .venv
+          brew list python@3.13 >/dev/null 2>&1 || brew install python@3.13
+          "$(brew --prefix python@3.13)/bin/python3" -m venv .venv
           .venv/bin/python -m pip install pytest
           PYTHONPATH=python/src .venv/bin/python -m pytest python/tests
           PYTHONPATH=python/src .venv/bin/python examples/quickstart.py

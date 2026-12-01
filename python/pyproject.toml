@@ -33,15 +33,14 @@ sqlite_arabic = ["*.dll", "*.so", "*.dylib"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 
-# Run from the repository root: cibuildwheel python
-# before-all runs in the repository root, builds the extension, and copies it
-# into src/sqlite_arabic so package-data picks it up.
+# cibuildwheel runs before-all in this directory (python/), not the repo root.
+# The tests live next to pyproject.toml and import the installed package.
 [tool.cibuildwheel]
-before-all = "make && python3 tools/stage_python_ext.py"
+before-all = "cd .. && make && python3 tools/stage_python_ext.py"
 test-requires = ["pytest"]
-test-command = "pytest {package}/tests"
+test-command = "pytest {project}/tests"
 build = "cp39-* cp310-* cp311-* cp312-* cp313-*"
 skip = "pp* *-musllinux* *-win32"
 
 [tool.cibuildwheel.windows]
-before-all = "python -m pip install ziglang && powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1 && python tools/stage_python_ext.py"
+before-all = "python -m pip install ziglang && powershell -NoProfile -ExecutionPolicy Bypass -File ..\\build.ps1 && python ..\\tools\\stage_python_ext.py"

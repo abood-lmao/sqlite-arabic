@@ -20,6 +20,11 @@ endif
 PYTHON ?= python3
 SQLITE_SRC = build/sqlite-src/sqlite-amalgamation-3540100
 SQLITE_FLAGS = -O2 -DSQLITE_ENABLE_FTS5 -DSQLITE_THREADSAFE=0 -I$(SQLITE_SRC)
+# libdl is part of libSystem on macOS; passing -ldl fails on some toolchains.
+SYS_LIBS = -lm
+ifneq ($(UNAME),Darwin)
+  SYS_LIBS += -ldl
+endif
 
 .PHONY: all test fuzz static shell static-example clean
 
@@ -60,12 +65,12 @@ $(SQLITE_SRC)/sqlite3.c: tools/fetch_sqlite.py
 	$(PYTHON) tools/fetch_sqlite.py
 
 build/sqlite3: $(SQLITE_SRC)/sqlite3.c | build
-	$(CC) $(SQLITE_FLAGS) -o $@ $(SQLITE_SRC)/shell.c $(SQLITE_SRC)/sqlite3.c -lm -ldl
+	$(CC) $(SQLITE_FLAGS) -o $@ $(SQLITE_SRC)/shell.c $(SQLITE_SRC)/sqlite3.c $(SYS_LIBS)
 
 shell: build/sqlite3
 
 build/static_app: examples/static_app.c $(EXT) $(SQLITE_SRC)/sqlite3.c | build
-	$(CC) $(SQLITE_FLAGS) -std=c99 -Isrc -o $@ examples/static_app.c $(SQLITE_SRC)/sqlite3.c $(EXT) -lm -ldl
+	$(CC) $(SQLITE_FLAGS) -std=c99 -Isrc -o $@ examples/static_app.c $(SQLITE_SRC)/sqlite3.c $(EXT) $(SYS_LIBS)
 
 static-example: build/static_app
 	./build/static_app

@@ -18,13 +18,17 @@ python -m pytest python/tests
 On Linux or macOS:
 
 ```sh
+make
 make test
 PYTHONPATH=python/src python -m pytest python/tests
-cd go && go test ./...
+cd go && go test -tags sqlite_fts5 ./...
 ```
 
-`make test` builds the shared library and the C test. The Python tests need
-the library in `build/`. The Go tests need cgo; `TestExtensionPath` does not.
+`make` builds the shared library. `make test` builds and runs the C test.
+The Python tests need the library in `build/`. The Go tests need cgo and the
+`sqlite_fts5` tag, because go-sqlite3 compiles FTS5 only then.
+`TestExtensionPath` does not need the tag. `CGO_ENABLED=0 go test ./...`
+builds the package without cgo; `Open` returns an error in that mode.
 
 ## Unicode tables
 
