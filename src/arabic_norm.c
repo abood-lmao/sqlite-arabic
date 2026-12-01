@@ -143,6 +143,13 @@ int arabic_class(uint32_t cp) {
   return word_class(cp);
 }
 
+int arabic_script(uint32_t cp) {
+  if (arabic_is_digit(cp)) return ARABIC_SCRIPT_NEUTRAL;
+  if (arabic_is_arabic_letter(cp)) return ARABIC_SCRIPT_ARABIC;
+  if (in_range(cp, 0xFB50, 0xFDFF) || in_range(cp, 0xFE70, 0xFEFE)) return ARABIC_SCRIPT_ARABIC;
+  return ARABIC_SCRIPT_OTHER;
+}
+
 static uint32_t fold_persian(uint32_t cp) {
   switch (cp) {
     case 0x06CC: /* FARSI YEH */

@@ -255,6 +255,12 @@ static void test_norm_and_stem(void) {
                 0,
                 "\u043C\u043E\u0441\u043A\u0432\u0430|\u05E9\u05DC\u05D5\u05DD|\u4E2D\u6587|"
                 "\u0939\u093F\u0928\u094D\u0926\u0940");
+  expect_tokens("waw before latin", 0, "\u0648Microsoft", 0, "\u0648|microsoft");
+  expect_tokens("lam tatweel latin", 0, "\u0644\u0640API", 0, "\u0644|api");
+  expect_tokens("latin then arabic", 0, "SQLite\u0647", 0, "sqlite|\u0647");
+  expect_tokens("digits neutral", 0, "\u0639\u0627\u06452026 H1N1", 0,
+                "\u0639\u0627\u06452026|h1n1");
+  expect_span("script split offsets", "\u0648Microsoft", 1, 2, 11, "microsoft");
   expect_tokens("zwj one token", 0, "\u0643\u200D\u062A\u0627\u0628", 0, "\u0643\u062A\u0627\u0628");
   expect_tokens("only marks", 0, "\u064E\u0650\u0640", 0, "");
   expect_tokens("invalid splits", 0, "\u0643\u062A\xFF\u0627\u0628", 0,

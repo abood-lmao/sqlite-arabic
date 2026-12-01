@@ -73,7 +73,7 @@ int arabic_tokenize(const ArabicOptions *opt, const unsigned char *in, int nIn,
   while (i < nIn) {
     uint32_t cp = 0;
     int len = arabic_utf8_decode(in + i, nIn - i, &cp);
-    int start, end;
+    int start, end, script;
     if (len < 0) {
       i += 1;
       continue;
@@ -84,6 +84,7 @@ int arabic_tokenize(const ArabicOptions *opt, const unsigned char *in, int nIn,
     }
     start = i;
     end = i + len;
+    script = arabic_script(cp);
     i += len;
     while (i < nIn) {
       int len2 = arabic_utf8_decode(in + i, nIn - i, &cp);
@@ -91,6 +92,16 @@ int arabic_tokenize(const ArabicOptions *opt, const unsigned char *in, int nIn,
       if (len2 < 0) break;
       cls = arabic_class(cp);
       if (cls == ARABIC_CLASS_SEP) break;
+      /* و and ل are written attached to the next word, also before a Latin
+         word (وMicrosoft). Ending the token where the script changes lets
+         a search for the Latin word find it. */
+      if (cls == ARABIC_CLASS_BASE) {
+        int s = arabic_script(cp);
+        if (s != ARABIC_SCRIPT_NEUTRAL) {
+          if (script != ARABIC_SCRIPT_NEUTRAL && s != script) break;
+          script = s;
+        }
+      }
       i += len2;
       /* Trailing joiners are not part of the highlight span. A joiner
          between two letters is, because a later base extends end past it. */
