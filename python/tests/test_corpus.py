@@ -89,6 +89,8 @@ CASES = [
     ("pdf محمد", "\uFEE3\uFEA4\uFEE4\uFEAA", None, ["محمد"]),
     ("pdf بسم and Allah ligature", "\uFE91\uFEB4\uFEE2 \uFDF2", None, ["بسم", "الله"]),
     ("lam-alef ligature", "\uFEFB", None, ["لا"]),
+    # U+FDFD has no Unicode decomposition, so it is not the bismillah words.
+    ("bismillah ligature stays a symbol", "\uFDFD", None, []),
     ("lam-alef-hamza ligature", "\uFEF7", None, ["لا"]),
     ("lam-alef-hamza alef 0", "\uFEF7", "alef 0", ["لأ"]),
     ("presentation fatha medial is a mark", "\uFEE3\uFEA4\uFEE4\uFEAA\uFE77", None, ["محمد"]),
@@ -107,6 +109,7 @@ CASES = [
     ("rle pdf", "\u202Bمرحبا\u202C بالعالم", None, ["مرحبا", "بالعالم"]),
     ("rlm lrm", "\u200Fشكرا\u200E", None, ["شكرا"]),
     ("zwj inside word", "كـ\u200dتاب", None, ["كتاب"]),
+    ("arabic letter mark", "كت\u061cاب", None, ["كتاب"]),
     ("bom", "\ufeffنص", None, ["نص"]),
 
     # Arabic punctuation separates.
@@ -138,7 +141,7 @@ CASES = [
     ("stem waw kept on 3 letters", "ولد", "stem light", ["ولد"]),
     ("stem article kept when 1 would remain", "ال", "stem light", ["ال"]),
     ("stem with tashkeel", "وَالْكِتَابُ", "stem light", ["كتاب"]),
-    ("overstem والدين", "والدين", "stem light", ["دين"]),
+    ("stem waw and article", "والدين", "stem light", ["دين"]),
     ("overstem على", "على", "stem light", ["عل"]),
     ("overstem الله", "الله", "stem light", ["له"]),
     ("stem leaves Latin alone", "Teachers المعلمون", "stem light", ["teachers", "معلم"]),

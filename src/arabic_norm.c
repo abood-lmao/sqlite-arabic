@@ -111,7 +111,10 @@ static int arabic_is_latin_mark(uint32_t cp) {
 }
 
 static int arabic_is_ignore(uint32_t cp) {
-  /* Joiners must not split a word, and bidi controls must not become tokens. */
+  /* Joiners must not split a word, and bidi controls must not become tokens.
+     U+061C is the Arabic letter mark, the one Bidi_Control character that
+     sits in the Arabic block. */
+  if (cp == 0x061C) return 1;
   if (cp == 0x200C || cp == 0x200D) return 1;
   if (cp == 0x200E || cp == 0x200F) return 1;
   if (in_range(cp, 0x202A, 0x202E)) return 1;

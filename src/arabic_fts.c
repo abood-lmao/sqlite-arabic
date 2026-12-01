@@ -4,10 +4,11 @@
    eponymous table-valued function arabic_tokens().
 
    Registered with the legacy fts5_tokenizer object, not fts5_tokenizer_v2.
-   The v2 entry point exists only when fts5_api.iVersion >= 3 (SQLite 3.54).
-   The same DLL has to load into older SQLite builds that ship inside
-   language runtimes (Python 3.13 on Windows is SQLite 3.49), and the legacy
-   registration is still supported there. This tokenizer does not use locales.
+   SQLite 3.47 added fts5_tokenizer_v2 and the fts5_api methods behind
+   iVersion >= 3. The legacy xCreateTokenizer is still accepted there, and
+   it is the only registration call in older libraries (Ubuntu 24.04 ships
+   3.45). One binary therefore loads in 3.45, in the 3.49 that Python 3.13
+   on Windows bundles, and in 3.54. This tokenizer does not use locales.
 */
 
 #include "sqlite3ext.h"
@@ -81,6 +82,12 @@ static int tok_tokenize(Fts5Tokenizer *p, void *ctx, int flags,
   return SQLITE_ERROR;
 }
 
+static void fail_rc(sqlite3_context *ctx, int rc, const char *msg) {
+  if (rc == ARABIC_NOMEM) sqlite3_result_error_nomem(ctx);
+  else if (rc == ARABIC_TOOBIG) sqlite3_result_error_toobig(ctx);
+  else sqlite3_result_error(ctx, msg, -1);
+}
+
 static int read_options(sqlite3_value *v, ArabicOptions *opt, char *err, int nerr) {
   const unsigned char *s;
   arabic_options_default(opt);
@@ -115,8 +122,7 @@ static void norm_sql(sqlite3_context *ctx, int argc, sqlite3_value **argv) {
   rc = arabic_normalize(&opt, in, n, &buf);
   if (rc != ARABIC_OK) {
     arabic_buf_free(&buf);
-    if (rc == ARABIC_NOMEM) sqlite3_result_error_nomem(ctx);
-    else sqlite3_result_error(ctx, "arabic_normalize failed", -1);
+    fail_rc(ctx, rc, "arabic_normalize failed");
     return;
   }
   if (buf.n == 0 || !buf.p) {
@@ -132,22 +138,23 @@ static int json_append(ArabicBuf *b, const char *s) {
 }
 
 static int json_string(ArabicBuf *b, const unsigned char *s, int n) {
-  int i;
-  if (json_append(b, "\"") != ARABIC_OK) return ARABIC_NOMEM;
+  int i, rc;
+  if ((rc = json_append(b, "\"")) != ARABIC_OK) return rc;
   for (i = 0; i < n; i++) {
     unsigned char c = s[i];
     char esc[8];
     if (c == '"' || c == '\\') {
       esc[0] = '\\';
       esc[1] = (char)c;
-      if (arabic_buf_append(b, (unsigned char *)esc, 2) != ARABIC_OK)
-        return ARABIC_NOMEM;
+      if ((rc = arabic_buf_append(b, (unsigned char *)esc, 2)) != ARABIC_OK)
+        return rc;
     } else if (c < 0x20) {
       int k = snprintf(esc, sizeof esc, "\\u%04x", c);
-      if (arabic_buf_append(b, (unsigned char *)esc, k) != ARABIC_OK)
-        return ARABIC_NOMEM;
-    } else if (arabic_buf_append(b, &c, 1) != ARABIC_OK) {
-      return ARABIC_NOMEM;
+      if (k < 0 || k >= (int)sizeof esc) return ARABIC_BADARG;
+      if ((rc = arabic_buf_append(b, (unsigned char *)esc, k)) != ARABIC_OK)
+        return rc;
+    } else if ((rc = arabic_buf_append(b, &c, 1)) != ARABIC_OK) {
+      return rc;
     }
   }
   return json_append(b, "\"");
@@ -163,22 +170,26 @@ static int json_emit(void *ctx, const unsigned char *tok, int nTok, int start,
                      int end) {
   JsonCollect *c = (JsonCollect *)ctx;
   char nums[64];
+  int rc;
   if (c->rc != ARABIC_OK) return 1;
   if (!c->first) {
-    if (json_append(&c->buf, ",") != ARABIC_OK) {
-      c->rc = ARABIC_NOMEM;
+    rc = json_append(&c->buf, ",");
+    if (rc != ARABIC_OK) {
+      c->rc = rc;
       return 1;
     }
   }
   c->first = 0;
-  if (json_append(&c->buf, "{\"token\":") != ARABIC_OK ||
-      json_string(&c->buf, tok, nTok) != ARABIC_OK) {
-    c->rc = ARABIC_NOMEM;
+  rc = json_append(&c->buf, "{\"token\":");
+  if (rc == ARABIC_OK) rc = json_string(&c->buf, tok, nTok);
+  if (rc != ARABIC_OK) {
+    c->rc = rc;
     return 1;
   }
   snprintf(nums, sizeof nums, ",\"start\":%d,\"end\":%d}", start, end);
-  if (json_append(&c->buf, nums) != ARABIC_OK) {
-    c->rc = ARABIC_NOMEM;
+  rc = json_append(&c->buf, nums);
+  if (rc != ARABIC_OK) {
+    c->rc = rc;
     return 1;
   }
   return 0;
@@ -219,8 +230,7 @@ static void tokens_sql(sqlite3_context *ctx, int argc, sqlite3_value **argv) {
   }
   if (rc != ARABIC_OK) {
     arabic_buf_free(&c.buf);
-    if (rc == ARABIC_NOMEM) sqlite3_result_error_nomem(ctx);
-    else sqlite3_result_error(ctx, "arabic_tokens failed", -1);
+    fail_rc(ctx, rc, "arabic_tokens failed");
     return;
   }
   sqlite3_result_text(ctx, (char *)c.buf.p, c.buf.n, free);
@@ -269,7 +279,16 @@ static int row_emit(void *ctx, const unsigned char *tok, int nTok, int start,
   c->rc = arabic_buf_append(&c->blob, tok, nTok);
   if (c->rc != ARABIC_OK) return 1;
   if (c->n >= c->cap) {
-    int cap = c->cap > 0 ? c->cap * 2 : 16;
+    int cap;
+    /* Same ceiling as ArabicBuf: the row table is not allowed to pass 512 MiB. */
+    if (c->cap <= 0) {
+      cap = 16;
+    } else if (c->cap > (1024 * 1024 * 256) / (int)sizeof(TokRow)) {
+      c->rc = ARABIC_TOOBIG;
+      return 1;
+    } else {
+      cap = c->cap * 2;
+    }
     grown = (TokRow *)realloc(c->rows, (size_t)cap * sizeof(TokRow));
     if (!grown) {
       c->rc = ARABIC_NOMEM;
@@ -405,6 +424,7 @@ static int tokens_filter(sqlite3_vtab_cursor *cur, int idxNum, const char *idxSt
     arabic_buf_free(&col.blob);
     free(col.rows);
     if (rc == ARABIC_NOMEM) return SQLITE_NOMEM;
+    if (rc == ARABIC_TOOBIG) return SQLITE_TOOBIG;
     return SQLITE_ERROR;
   }
   c->blob = col.blob.p;

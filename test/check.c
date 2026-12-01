@@ -25,6 +25,8 @@ typedef struct CheckState {
   int flags;
   int count;
   int bad;
+  int unstemmed; /* tokens that matched normalization but not the stem */
+  int unstemmed_at;
   char *err;
   int nerr;
 } CheckState;
@@ -71,12 +73,13 @@ static int check_emit(void *ctx, const unsigned char *tok, int nTok, int start,
     arabic_buf_free(&got);
     return 0;
   }
-  /* With the PREFIX flag the last token is not stemmed. The round trip
-     then matches the normalized slice. Which token is last is not known
-     here, so accept an unstemmed match whenever PREFIX is set. */
+  /* PREFIX skips stemming on the last token only. Record an unstemmed
+     match and reject it after the scan unless it was that last token. */
   last_ok = 0;
   if ((c->flags & ARABIC_TOKENIZE_PREFIX) && got.n == nTok &&
-      (got.n == 0 || memcmp(got.p, tok, (size_t)nTok) == 0)) {
+      (got.n == 0 || (got.p && memcmp(got.p, tok, (size_t)nTok) == 0))) {
+    c->unstemmed++;
+    c->unstemmed_at = c->count;
     last_ok = 1;
   }
   if (!last_ok) {
@@ -118,6 +121,13 @@ int arabic_check(const unsigned char *s, int n, const ArabicOptions *opt,
   st.nerr = nerr;
   rc = arabic_tokenize(opt, s, n, flags, check_emit, &st);
   if (st.bad) return 1;
+  if (st.unstemmed > 1 || (st.unstemmed == 1 && st.unstemmed_at != st.count)) {
+    if (err && nerr > 0) {
+      snprintf(err, (size_t)nerr, "prefix stemming skipped token %d of %d",
+               st.unstemmed_at, st.count);
+    }
+    return 1;
+  }
   if (rc != ARABIC_OK && rc != ARABIC_ABORT) {
     if (err && nerr > 0) snprintf(err, (size_t)nerr, "tokenize rc %d", rc);
     return 1;

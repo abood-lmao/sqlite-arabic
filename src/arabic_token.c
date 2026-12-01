@@ -10,9 +10,16 @@ typedef struct Span {
 
 static int span_add(Span **a, int *n, int *cap, int start, int end) {
   Span *grown;
+  int c;
   if (*n >= *cap) {
-    int c = *cap > 0 ? *cap * 2 : 32;
-    if (c < *cap) return ARABIC_TOOBIG;
+    /* Doubling stops at 512 MiB so the size calculation cannot wrap. */
+    if (*cap <= 0) {
+      c = 32;
+    } else if (*cap > (1024 * 1024 * 256) / (int)sizeof(Span)) {
+      return ARABIC_TOOBIG;
+    } else {
+      c = *cap * 2;
+    }
     grown = (Span *)realloc(*a, (size_t)c * sizeof(Span));
     if (!grown) return ARABIC_NOMEM;
     *a = grown;
@@ -32,6 +39,9 @@ static int stem_into(const unsigned char *in, int nIn, ArabicBuf *out) {
   out->n = 0;
   if (nIn < 0) return ARABIC_BADARG;
   if (nIn == 0) return ARABIC_OK;
+  /* arabic_stem_light_utf8 refuses inputs past 16 MiB. That is too big,
+     not an allocation failure. */
+  if (nIn > 16 * 1024 * 1024) return ARABIC_TOOBIG;
   if (nIn > (int)sizeof stack) {
     heap = (unsigned char *)malloc((size_t)nIn);
     if (!heap) return ARABIC_NOMEM;

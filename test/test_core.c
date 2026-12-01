@@ -219,6 +219,7 @@ static void test_norm_and_stem(void) {
   expect_norm("space kept", 0, "\u0625\u0644\u0649 \u0627\u0644\u0645\u062F\u0631\u0633\u0629",
               "\u0627\u0644\u064A \u0627\u0644\u0645\u062F\u0631\u0633\u0647");
   expect_norm("zwj dropped", 0, "\u0643\u200D\u062A", "\u0643\u062A");
+  expect_norm("alm dropped", 0, "\u0643\u062A\u061C\u0627\u0628", "\u0643\u062A\u0627\u0628");
   expect_norm("invalid copied", 0, "A\xFF" "B", "a\xFF" "b");
 
   expect_stem("kitab", "\u0627\u0644\u0643\u062A\u0627\u0628", "\u0643\u062A\u0627\u0628");
@@ -247,6 +248,13 @@ static void test_norm_and_stem(void) {
                 "\u0645\u062F\u0631\u0633|\u0645\u062F\u0631\u0633");
   expect_tokens("stem prefix", "stem light", "\u0627\u0644\u0645\u062F\u0631\u0633\u0629",
                 ARABIC_TOKENIZE_PREFIX, "\u0627\u0644\u0645\u062F\u0631\u0633\u0647");
+  /* PREFIX skips stemming on the last token only. */
+  expect_tokens("stem prefix last only", "stem light",
+                "\u0627\u0644\u0643\u062A\u0627\u0628 \u0627\u0644\u0645\u062F\u0631\u0633\u0629",
+                ARABIC_TOKENIZE_PREFIX, "\u0643\u062A\u0627\u0628|\u0627\u0644\u0645\u062F\u0631\u0633\u0647");
+  expect_tokens("query flag", 0, "\u0625\u0644\u0649", ARABIC_TOKENIZE_QUERY, "\u0627\u0644\u064A");
+  expect_tokens("document flag", 0, "\u0625\u0644\u0649", ARABIC_TOKENIZE_DOCUMENT,
+                "\u0627\u0644\u064A");
   expect_tokens("overstem", "stem light", "\u0648\u0627\u0644\u062F\u064A\u0646", 0, "\u062F\u064A\u0646");
   expect_tokens("ala", "stem light", "\u0639\u0644\u0649", 0, "\u0639\u0644");
   expect_tokens("other scripts", 0,
@@ -262,6 +270,8 @@ static void test_norm_and_stem(void) {
                 "\u0639\u0627\u06452026|h1n1");
   expect_span("script split offsets", "\u0648Microsoft", 1, 2, 11, "microsoft");
   expect_tokens("zwj one token", 0, "\u0643\u200D\u062A\u0627\u0628", 0, "\u0643\u062A\u0627\u0628");
+  expect_tokens("alm one token", 0, "\u0643\u062A\u061C\u0627\u0628", 0, "\u0643\u062A\u0627\u0628");
+  expect_span("alm offset", "\u0643\u062A\u061C\u0627\u0628", 0, 0, 10, "\u0643\u062A\u0627\u0628");
   expect_tokens("only marks", 0, "\u064E\u0650\u0640", 0, "");
   expect_tokens("invalid splits", 0, "\u0643\u062A\xFF\u0627\u0628", 0,
                 "\u0643\u062A|\u0627\u0628");

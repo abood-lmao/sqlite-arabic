@@ -9,7 +9,7 @@ void arabic_options_default(ArabicOptions *opt) {
   if (!opt) return;
   /* Search defaults: fold the orthographic variants that make the same
      word miss, and leave stemming off because Light10 also merges
-     unrelated words (والدين -> دين, على -> عل). */
+     unrelated words (الله -> له, على -> عل, سكان -> سك). */
   opt->diacritics = 1;
   opt->tatweel = 1;
   opt->alef = 1;
