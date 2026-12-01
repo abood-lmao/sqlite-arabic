@@ -10,13 +10,18 @@ from pathlib import Path
 __version__ = "0.1.0"
 ENTRYPOINT = "sqlite3_arabic_init"
 
-_NAMES = (
-    "arabic.dll",
-    "arabic.so",
-    "libarabic.so",
-    "arabic.dylib",
-    "libarabic.dylib",
-)
+def _library_names() -> tuple[str, ...]:
+    """Native library first.
+
+    A checkout that has been cross-compiled contains every platform's binary
+    in build/. SQLite appends .so when the file it was given is not a shared
+    library, so opening arabic.dll on Linux looks for arabic.dll.so.
+    """
+    if sys.platform == "win32":
+        return ("arabic.dll", "arabic.so", "libarabic.so", "arabic.dylib", "libarabic.dylib")
+    if sys.platform == "darwin":
+        return ("arabic.dylib", "libarabic.dylib", "arabic.so", "libarabic.so", "arabic.dll")
+    return ("arabic.so", "libarabic.so", "arabic.dylib", "libarabic.dylib", "arabic.dll")
 
 
 def find_extension() -> str:
@@ -29,13 +34,14 @@ def find_extension() -> str:
         raise FileNotFoundError(f"SQLITE_ARABIC_PATH is not a file: {env}")
 
     here = Path(__file__).resolve().parent
-    candidates = [here / name for name in _NAMES]
+    names = _library_names()
+    candidates = [here / name for name in names]
     for up in range(1, 6):
         try:
             base = here.parents[up]
         except IndexError:
             break
-        candidates.extend(base / "build" / name for name in _NAMES)
+        candidates.extend(base / "build" / name for name in names)
     for candidate in candidates:
         if candidate.is_file():
             return str(candidate)
@@ -62,6 +68,9 @@ def load(conn: sqlite3.Connection, path: str | os.PathLike[str] | None = None) -
     try:
         conn.load_extension(chosen, entrypoint=ENTRYPOINT)
     except TypeError:
+        # Ubuntu's python3.12 sqlite3.load_extension takes only the path.
+        # SQLite then derives the entry point from the file name, so the
+        # file has to be called arabic.so (or .dll, .dylib).
         conn.load_extension(chosen)
     return chosen
 

@@ -18,7 +18,7 @@ func ExtensionPath() (string, error) {
 		}
 		return env, nil
 	}
-	names := []string{"arabic.dll", "arabic.so", "libarabic.so", "arabic.dylib", "libarabic.dylib"}
+	names := libraryNames()
 	var roots []string
 	if _, file, _, ok := runtime.Caller(0); ok {
 		dir := filepath.Dir(file)
@@ -52,4 +52,18 @@ func ExtensionPath() (string, error) {
 		}
 	}
 	return "", fmt.Errorf("arabic extension not found; build it or set SQLITE_ARABIC_PATH")
+}
+
+// libraryNames puts this OS's file extension first. A cross-compiled
+// checkout has arabic.dll, arabic.so, and arabic.dylib side by side, and
+// loading the wrong one fails.
+func libraryNames() []string {
+	switch runtime.GOOS {
+	case "windows":
+		return []string{"arabic.dll", "arabic.so", "libarabic.so", "arabic.dylib", "libarabic.dylib"}
+	case "darwin":
+		return []string{"arabic.dylib", "libarabic.dylib", "arabic.so", "libarabic.so", "arabic.dll"}
+	default:
+		return []string{"arabic.so", "libarabic.so", "arabic.dylib", "libarabic.dylib", "arabic.dll"}
+	}
 }

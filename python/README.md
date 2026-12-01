@@ -4,7 +4,9 @@
 `arabic.dll`, `arabic.so`, or `arabic.dylib`.
 
 The build looks in `SQLITE_ARABIC_PATH`, next to this package (so a wheel can
-carry the compiled extension), and in `build/` at the repository root.
+carry the compiled extension), and in `build/` at the repository root. If
+`build/` contains more than one binary, the one for this operating system is
+used.
 
 ```python
 import sqlite3

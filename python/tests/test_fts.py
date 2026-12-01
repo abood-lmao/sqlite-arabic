@@ -5,6 +5,7 @@
 
 import json
 import sqlite3
+import sys
 
 import pytest
 
@@ -16,6 +17,18 @@ def conn():
     c = sqlite_arabic.connect()
     yield c
     c.close()
+
+
+def test_native_library_name_comes_first():
+    # A cross-compiled build/ directory holds every binary. The loader has to
+    # open the one this process can map.
+    first = sqlite_arabic._library_names()[0]
+    if sys.platform == "win32":
+        assert first == "arabic.dll"
+    elif sys.platform == "darwin":
+        assert first.endswith(".dylib")
+    else:
+        assert first.endswith(".so")
 
 
 def test_version(conn):
