@@ -1,6 +1,11 @@
 """The quick start from the README. Exits non-zero if a check fails."""
 
+import sys
+
 import sqlite_arabic
+
+# A Windows console or pipe may use a code page that has no Arabic letters.
+sys.stdout.reconfigure(encoding="utf-8")
 
 conn = sqlite_arabic.connect()
 version = conn.execute("SELECT arabic_version()").fetchone()[0]
