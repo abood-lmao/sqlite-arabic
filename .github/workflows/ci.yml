@@ -118,7 +118,7 @@ jobs:
         run: |
           make
           brew list python@3.13 >/dev/null 2>&1 || brew install python@3.13
-          "$(brew --prefix python@3.13)/bin/python3" -m venv .venv
+          "$(brew --prefix python@3.13)/bin/python3.13" -m venv .venv
           .venv/bin/python -m pip install pytest
           PYTHONPATH=python/src .venv/bin/python -m pytest python/tests
           PYTHONPATH=python/src .venv/bin/python examples/quickstart.py
